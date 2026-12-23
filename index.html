@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>For Tursunai</title>
+<meta name="claude:search" content="An interactive 3D birthday greeting in English set on a night sea. Hold the screen to fill a cratered moon while the years count up to 20, fly up to it, open twenty floating lanterns that each hold a wish, then release one more and see a name form in lights in the sky.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Rosarivo&display=swap">
+<style>
+/* CREDITS: moon photo and relief, NASA's Scientific Visualization Studio. Water ripples, three.js examples (MIT).
+   Piano notes, Salamander Grand Piano by Alexander Holm (CC BY 3.0). Music written for this page. */
+/* IDEA: her name holds the moon, so she fills it herself. PICTURE: one 3D night sea, one camera journey.
+   COLOUR: teal night, pearl moon, rose lantern light. TYPE: Rosarivo + Hanken Grotesk.
+   PHONE: picture above, words and thumb-reach controls below. */
+:root{color-scheme:dark;--night:#04141f;--pearl:#fbf4e6;--rose:#ffc4ae;--wine:#3b1220}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:linear-gradient(#071d30,#1d4a62 52%,#04141f 54%);color:var(--pearl);font:17px/1.5 "Hanken Grotesk",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s}
+canvas.on{opacity:.999}
+main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 22px max(28px,env(safe-area-inset-bottom));pointer-events:none;background:linear-gradient(transparent 57%,rgba(3,16,26,.62) 76%,rgba(3,16,26,.88))}
+#say{width:100%;max-width:33rem;min-height:9.6rem;display:flex;flex-direction:column;justify-content:flex-end;margin-bottom:24px;transition:opacity .4s}
+#say.off,#row.off{opacity:0}
+h1{margin:0 0 10px;font:400 clamp(29px,8.4vw,46px)/1.14 Rosarivo,Georgia,serif;text-wrap:balance}
+p{margin:0 auto;max-width:27rem;text-wrap:pretty}
+#age{font:400 clamp(96px,30vw,150px)/.95 Rosarivo,Georgia,serif;font-variant-numeric:lining-nums}
+#row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;min-height:54px;transition:opacity .4s}
+button{pointer-events:auto;min-height:54px;padding:0 28px;border:0;border-radius:27px;background:var(--rose);color:var(--wine);font:600 17px "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;touch-action:none;transition:transform .15s,background .2s}
+button:hover{background:#ffd6c6}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:3px solid var(--pearl);outline-offset:4px}
+#more,#snd{background:rgba(9,38,54,.86);color:var(--pearl)}
+#more:hover,#snd:hover{background:#17506a}
+#snd{position:fixed;top:14px;right:14px;min-height:44px;padding:0 16px;font-size:15px;z-index:2}
+.off button{pointer-events:none}
+[hidden]{display:none!important}
+.flat::before{content:"";position:fixed;left:50%;top:12%;width:min(52vw,30vh);aspect-ratio:1;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle at 40% 40%,#fffaf0,#d5d3cf);box-shadow:0 0 90px #b9d8e0}
+@media(max-height:620px){h1{font-size:25px}#age{font-size:80px}body{font-size:15px}#say{min-height:7rem;margin-bottom:14px}main{padding-bottom:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<button id="snd" type="button" hidden>Sound off</button>
+<main>
+  <div id="say" aria-live="polite">
+    <h1>Tursunai, have you looked at the sky today?</h1>
+    <p>Here the moon isn’t full yet. Press and hold to fill it.</p>
+  </div>
+  <div id="row">
+    <button id="more" type="button" hidden>Open another</button>
+    <button id="go" type="button">One moment</button>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+{
+// ---------- Words. Change any of them here. ----------
+const STEPS = [
+  { h: 'Happy 20th birthday, Tursunai', p: 'This year your birthday falls on a full moon night. Look out of the window, it’s really up there.', b: 'There’s one more thing' },
+  { h: 'There’s a moon in your name', p: '“Tursun” means may she stay, may she live long. “Ay” means moon. So whenever someone calls you, they are asking the moon to stay.', b: 'Come down to the water' },
+  { h: 'Twenty lanterns, one for each year', p: 'There’s a wish inside every one. Touch any lantern.', b: 'Go on' },
+  { h: 'This one is empty', p: 'It’s for your own wish. Don’t tell me what it is. When you’re ready, let it go.', b: 'Let it go' },
+  { h: 'I hope it comes true', p: 'Happy birthday. I’m really glad you’re my friend.', b: 'Watch again' }
+];
+const WISHES = [
+  'May you laugh until you can’t breathe at least once a week.',
+  'May someone always save you the last piece.',
+  'May you stand by a sea you’ve never seen before.',
+  'May every exam ask exactly what you studied.',
+  'May the right song find you at the right moment.',
+  'May your parents stay healthy for many, many years.',
+  'May you be brave the one time it really counts.',
+  'May your tea stay warm until the story is finished.',
+  'May you go somewhere far just because you felt like it.',
+  'May you meet people who are easy to be quiet with.',
+  'May the photo you dislike today make you smile in ten years.',
+  'May good news arrive on an ordinary Tuesday.',
+  'May you never have to pretend you’re okay.',
+  'May something you gave up on come back better.',
+  'May you get snow when you want it and sun when you need it.',
+  'May your phone never die when you need it most.',
+  'May you do work you love talking about.',
+  'May you sleep in on all the right mornings.',
+  'May each year feel a little more like your own.',
+  'May you always have a friend as good as you are.'
+];
+const NAME = 'Tursunai', YEARS = 20, HOLD_SECONDS = 8;
+
+const $ = id => document.getElementById(id);
+const say = $('say'), go = $('go'), more = $('more'), row = $('row'), snd = $('snd'), view = $('view');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const intro = say.innerHTML;
+let stage = -1, fill = 0, holding = false, shown = 0, busy = false, now = 0, opened = new Set(), releaseAt = 0, scene3 = null;
+
+// ---------- Sound: soft sea, a low chord and a chime ----------
+const LOOP = 121.9047619, parts = [], tracks = ['piano', 'strings'].map(n => fetch(`${n}.mp3`).then(q => q.ok ? q.arrayBuffer() : null).catch(() => null));
+let ac = null, master, muted = false;
+function audio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+  master.gain.linearRampToValueAtTime(1.25, ac.currentTime + 2.5);
+  const len = ac.sampleRate * 4, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  let b = 0; for (let i = 0; i < len; i++) { b = b * .985 + (Math.random() * 2 - 1) * .015; d[i] = b * 6; }
+  for (let i = 0; i < 9000; i++) { const k = i / 9000; d[i] = d[i] * k + d[len - 9000 + i] * (1 - k); }
+  const sea = ac.createBufferSource(); sea.buffer = buf; sea.loop = true; sea.loopEnd = (len - 9000) / ac.sampleRate;
+  const sg = ac.createGain(); sg.gain.value = .085; sea.connect(sg).connect(master); sea.start();
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .05; lfo.connect(lg).connect(sg.gain); lfo.start();
+  Promise.all(tracks.map(q => q.then(b => b && new Promise((ok, no) => ac.decodeAudioData(b, ok, no))))).then(bs => {
+    const t = ac.currentTime + .15;
+    bs.forEach((b, i) => { if (!b) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + LOOP; g.gain.value = 0; s.connect(g).connect(master); s.start(t, .5); parts[i] = g; });
+    mixMusic();
+  }).catch(e => console.warn(e));
+  snd.hidden = false;
+}
+// the strings grow with the story, the piano is always there
+function mixMusic() {
+  if (parts[0]) parts[0].gain.setTargetAtTime(1, ac.currentTime, .5);
+  if (parts[1]) parts[1].gain.setTargetAtTime([.3, .75, .95, .8, .6, 1.15][stage + 1], ac.currentTime, 1.8);
+}
+const SCALE = [0, 2, 4, 7, 9];
+function chime(n, v = .07) {
+  if (!ac || muted) return;
+  const f = 293.66 * Math.pow(2, (SCALE[n % 5] + 12 * Math.floor(n / 5 % 3)) / 12), t = ac.currentTime;
+  [[1, v], [2, v * .35], [3.01, v * .12]].forEach(([k, a]) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * k;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4 / k);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 2.5);
+  });
+}
+snd.addEventListener('click', () => { muted = !muted; master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(muted ? 0 : 1.25, ac.currentTime, .1); snd.textContent = muted ? 'Sound on' : 'Sound off'; });
+
+// ---------- 3D world ----------
+const photo = n => fetch(`${n}.jpg`).then(q => { if (!q.ok) throw Error(n); return q.blob(); }).then(b => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(b); }));
+function build(moonImg, reliefImg, waterImg) {
+  const T = THREE, R = new T.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' });
+  const S = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, .1, 900);
+  cam.position.set(0, 2.2, 12);
+  const MOON = new T.Vector3(0, 34, -110), COUNT = YEARS + 1;
+  const lampPos = Array.from({ length: COUNT }, () => new T.Vector4(0, -50, 0, 0));
+  const U = { t: { value: 0 }, f: { value: 0 }, mp: { value: MOON }, L: { value: lampPos } };
+  const mat = (vs, fs, o = {}, u = {}) => new T.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, ...u }, ...o });
+  const add = (g, m) => { const x = new T.Mesh(g, m); x.frustumCulled = false; S.add(x); return x; };
+
+  const tex = (i, wrapT) => { const x = new T.Texture(i); x.wrapS = T.RepeatWrapping; if (wrapT) x.wrapT = T.RepeatWrapping; x.anisotropy = 8; x.needsUpdate = true; return x; };
+  U.wn = { value: tex(waterImg, true) };
+
+  const NOISE = `
+  float h2(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+  float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n2(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}`;
+  const SKY = `uniform float t,f;uniform vec3 mp;
+  vec3 sky(vec3 d){float y=max(d.y,0.);
+    vec3 hz=mix(vec3(.10,.24,.33),vec3(.30,.47,.56),f),mid=mix(vec3(.035,.13,.21),vec3(.07,.25,.37),f),ze=mix(vec3(.012,.05,.10),vec3(.02,.09,.18),f);
+    vec3 c=mix(hz,mid,smoothstep(0.,.17,y));c=mix(c,ze,smoothstep(.12,.7,y));
+    c+=mix(vec3(.07,.02,.05),vec3(.16,.07,.09),f)*exp(-y*20.);
+    float m=max(dot(d,normalize(mp-cameraPosition)),0.);
+    c+=(.12+f)*(vec3(.10,.17,.19)*pow(m,14.)+vec3(.22,.27,.26)*pow(m,90.));return c;}`;
+  const WORLD = `varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`;
+
+  // sky with thin moving cloud
+  const dome = add(new T.SphereGeometry(420, 32, 24), mat(WORLD, NOISE + SKY + `varying vec3 w;void main(){vec3 d=normalize(w-cameraPosition);vec3 c=sky(d);
+    if(d.y>0.){vec2 p=d.xz/(d.y+.16);vec2 q=p*1.2+vec2(t*.012,0.);q+=1.3*vec2(fbm(q*.8+3.),fbm(q*.8+9.));float k=fbm(q)*(.45+.75*fbm(q*3.1-vec2(t*.02,4.)));c+=smoothstep(.24,.62,k)*(.55+.9*pow(max(dot(d,normalize(mp-cameraPosition)),0.),20.))*mix(vec3(.02,.05,.07),vec3(.13,.2,.23),f)*smoothstep(0.,.12,d.y);}
+    gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/200.,1.);}`, { side: T.BackSide, depthWrite: false }));
+  dome.renderOrder = 10; // drawn after the sea and moon so hidden sky costs nothing
+
+  // stars
+  { const n = 2600, p = new Float32Array(n * 3), s = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, y = .03 + Math.random() * .97, q = Math.sqrt(1 - y * y); p.set([Math.cos(a) * q * 400, y * 400, Math.sin(a) * q * 400], i * 3); s[i] = Math.pow(Math.random(), 5); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('s', new T.BufferAttribute(s, 1));
+    const m = new T.Points(g, mat(`attribute float s;uniform float t,px;varying float a;void main(){a=(.5+s*.5)*(.75+.25*sin(t*(1.+s*2.)+position.x));gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=(1.5+s*3.6)*px;}`,
+      `uniform float f;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.96,.9,a*(1.-f*.45)*smoothstep(.5,.05,d));}`, { transparent: true, depthWrite: false, blending: T.AdditiveBlending }, { px: { value: 1 } }));
+    m.frustumCulled = false; m.renderOrder = -9; S.add(m); U.star = m.material.uniforms.px; }
+
+  // moon: relief and real seas baked once on the GPU
+  const bake = new T.WebGLRenderTarget(2048, 1024, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, depthBuffer: false });
+  bake.texture.anisotropy = 4; bake.texture.wrapS = T.RepeatWrapping;
+  { const s = new T.Scene(), c = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const m = new T.ShaderMaterial({ vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`, fragmentShader: `
+    varying vec2 v;
+    vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+    float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      #define H(a,b,c) h3(i+vec3(a,b,c)).x
+      return mix(mix(mix(H(0,0,0),H(1,0,0),f.x),mix(H(0,1,0),H(1,1,0),f.x),f.y),mix(mix(H(0,0,1),H(1,0,1),f.x),mix(H(0,1,1),H(1,1,1),f.x),f.y),f.z);}
+    float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n3(p);p=p*2.07+3.1;a*=.5;}return s;}
+    float pits(vec3 p,float k,float keep){vec3 q=p*k,i=floor(q);float s=0.;
+      for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 c=i+vec3(x,y,z),h=h3(c+k);if(h.z>keep)continue;
+        float r=.12+.4*h.x*h.y+.06,d=length(q-c-.2-.6*h)/r;if(d<1.7)s+=(d<1.?(d*d-1.)*.8+.28:.28*exp(-(d-1.)*5.))*r/k;}
+      return s;}
+    float fine(vec3 p,float m){return (pits(p,34.,.4)*.8+pits(p,80.,.55)+pits(p,150.,.5))*m+fb(p*40.)*.006;}
+    uniform sampler2D col,hm;
+    float R(vec2 u){return texture2D(hm,u).r;}
+    void main(){float lon=(v.x-.5)*6.28318,lat=(v.y-.5)*3.14159,cl=max(cos(lat),.12);vec3 p=vec3(sin(lon)*cos(lat),sin(lat),cos(lon)*cos(lat));
+      float al=dot(texture2D(col,v).rgb,vec3(.3,.5,.2)),m=smoothstep(.42,.72,al);
+      vec2 o=vec2(1.3/1024.,1.3/512.);
+      vec2 g=vec2((R(v+vec2(o.x,0.))-R(v-vec2(o.x,0.)))/(2.*o.x*6.28318*cl),(R(v+vec2(0.,o.y))-R(v-vec2(0.,o.y)))/(2.*o.y*3.14159))*.062;
+      vec3 e=vec3(cos(lon),0.,-sin(lon)),n=cross(p,e);float s=.0011,a=fine(p,.25+.75*m);
+      g+=vec2(fine(normalize(p+e*s),.25+.75*m)-a,fine(normalize(p+n*s),.25+.75*m)-a)/s*.42;
+      al+=(fb(p*120.)-.5)*.06;
+      gl_FragColor=vec4(clamp(g*.5+.5,0.,1.),clamp(al,0.,1.),1.);}`, uniforms: { col: { value: tex(moonImg) }, hm: { value: tex(reliefImg) } } });
+    s.add(new T.Mesh(new T.PlaneGeometry(2, 2), m)); R.setRenderTarget(bake); R.render(s, c); R.setRenderTarget(null); }
+  const sun = { value: new T.Vector3() };
+  const moon = add(new T.SphereGeometry(17, 96, 64), mat(`varying vec3 n,w;void main(){n=normalize(position);vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
+    `uniform sampler2D b;uniform vec3 sun;uniform float f;varying vec3 n,w;void main(){vec3 p=normalize(n);vec2 uv=vec2(atan(p.x,p.z)/6.28318+.5,asin(clamp(p.y,-1.,1.))/3.14159+.5);
+      vec4 s=texture2D(b,uv);vec3 e=normalize(cross(vec3(0.,1.,0.),p)),k=cross(p,e);vec2 g=(s.xy-.5)*2.;vec3 q=normalize(p-(g.x*e+g.y*k)*(1.-.7*smoothstep(.3,.6,f)));
+      float l=max(dot(q,sun),0.)*smoothstep(-.06,.12,dot(p,sun));l=pow(l,.62);float r=1.-max(dot(p,normalize(cameraPosition-w)),0.);
+      vec3 c=mix(vec3(.86,.90,.95),vec3(1.06,1.0,.91),smoothstep(.4,.8,s.z))*pow(s.z,1.9)*l*1.8+vec3(.045,.10,.14)*(.6+.5*s.z)+vec3(.10,.17,.19)*pow(r,3.)*(.2+f*.6);
+      c=mix(c,1.-exp(-c*1.25),.75);gl_FragColor=vec4(c*vec3(1.03,1.,.95),1.);}`, {}, { b: { value: bake.texture }, sun }));
+  moon.position.copy(MOON);
+
+  // a real mountain range: ridged height field, snow on the ledges, moonlight, mist in the valleys
+  { const rn = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return (s - Math.floor(s)) * 6.28318; };
+    const gn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, d = (a, b) => { const q = rn(i + a, j + b); return Math.cos(q) * (u - a) + Math.sin(q) * (v - b); }, fu = u * u * u * (u * (u * 6 - 15) + 10), fv = v * v * v * (v * (v * 6 - 15) + 10); const p = d(0, 0), q = d(1, 0), k = d(0, 1), m = d(1, 1); return p + (q - p) * fu + (k - p) * fv + (p - q - k + m) * fu * fv; };
+    const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const high = (x, z) => { x += gn(x * .02, z * .02) * 14; let s = 0, a = .55, f = .0125, w = 1; for (let o = 0; o < 6; o++) { let n = 1 - Math.abs(gn(x * f + o * 7.3, z * f - o * 3.1)) * 1.75; n = Math.max(0, n); n *= n * w; w = Math.min(1, n * 1.6); s += n * a; a *= .47; f *= 2.07; }
+      const back = ss(-138, -235, z), hill = ss(-126, -137, z) * (1.1 + 2.6 * Math.max(0, gn(x * .045, z * .05) + .45));
+      return -.7 + hill + back * (2 + 37 * s * (.62 + .55 * (gn(x * .006 + 4, 2.7) + .5))) * (1 - .30 * Math.exp(-x * x / 5200)); };
+    const X = 520, Z = 118, P = new Float32Array((X + 1) * (Z + 1) * 3), ix = []; let n = 0;
+    for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const x = (i / X * 2 - 1) * 390, z = -126 - 190 * j / Z; P[n++] = x; P[n++] = high(x, z); P[n++] = z; if (i < X && j < Z) { const k = j * (X + 1) + i; ix.push(k, k + 1, k + X + 1, k + 1, k + X + 2, k + X + 1); } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setIndex(ix); g.computeVertexNormals();
+    add(g, mat(`varying vec3 w,n;void main(){w=position;n=normal;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, NOISE + SKY + `varying vec3 w,n;void main(){
+      vec2 q=vec2(w.x*.55+w.y*.21,w.z*.55-w.y*.50);float a=fbm(q),b=fbm(q+vec2(.22,0.)),c0=fbm(q+vec2(0.,.22)),big=fbm(w.xz*.07+w.y*.05);
+      vec3 N=normalize(normalize(n)+vec3(a-b,0.,a-c0)*1.5),L=normalize(vec3(-.62,.55,.56));
+      float di=max(dot(N,L),0.),lit=.16+.84*f;
+      float snow=smoothstep(.36,.62,N.y+(a-.5)*.45)*smoothstep(4.5,12.,w.y+(big-.5)*13.);
+      float wood=smoothstep(7.5,3.,w.y+(big-.5)*6.);
+      vec3 rock=mix(vec3(.040,.064,.088),vec3(.068,.092,.112),a)*(.42+1.75*di);
+      vec3 c=mix(rock,vec3(.47,.62,.76)*(.13+1.22*di*di+.16*di),snow);c=mix(c,vec3(.010,.026,.036)*(.5+1.1*n2(w.xz*1.7+w.y*2.)+.6*di),wood);c*=lit;
+      float d=length(w-cameraPosition);vec3 air=sky(vec3(0.,.02,-1.));
+      c=mix(c,air,(1.-exp(-max(d-110.,0.)/640.))*.95);
+      float mist=exp(-max(w.y,0.)*.20)*smoothstep(-150.,-215.,w.z)*(.35+.9*fbm(vec2(w.x*.022-t*.012,w.y*.09+w.z*.02+t*.006)));
+      c=mix(c,air*1.08,clamp(mist*.85,0.,.8));gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/200.,1.);}`));
+    // a village asleep on the far shore: a few warm windows and their long reflections
+    const lights = [-118, -88, -83, -80, -71, -52, -49, -47, -45, -41, -33, -31, -29, -26, 24, 27, 29, 33, 36, 38, 43, 58, 61, 64, 66, 73, 96, 99, 121].map((x, i) => [x + (i * .618 % 1) * 2, -127 - (i * .37 % 1) * 9]), A = new Float32Array(lights.length * 6), K = new Float32Array(lights.length * 2);
+    lights.forEach(([x, z], i) => { const y = Math.max(.3, high(x, z)) + .5; A.set([x, y, z + 1.2], i * 6); A.set([x, -.2, -121], i * 6 + 3); K[i * 2] = i * 1.7 % 1 * .5; K[i * 2 + 1] = 1 + i * 1.7 % 1 * .5; });
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(A, 3)); lg.setAttribute('k', new T.BufferAttribute(K, 1));
+    const lm = new T.Points(lg, mat(`attribute float k;uniform float t,px;varying float r,v;void main(){r=step(1.,k);v=.55+fract(k)*.9;v*=.92+.08*sin(t*1.7+k*40.);vec4 m=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=px*mix(7.,30.,r)*(130./-m.z);}`,
+      `uniform float t;varying float r,v;void main(){vec2 p=gl_PointCoord-.5;float a;if(r<.5){float d=length(p)*2.;a=smoothstep(.45,.05,d)+.25*max(1.-d,0.);}else{float x=p.x+sin(p.y*60.+t*2.5)*.012;a=.34*exp(-x*x*1400.)*smoothstep(.0,.06,p.y)*smoothstep(.5,.05,p.y)*(.55+.45*sin(p.y*75.-t*3.));}gl_FragColor=vec4(vec3(1.,.62,.28)*a*v,1.);}`,
+      { transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending }, { px: U.star }));
+    lm.frustumCulled = false; lm.renderOrder = 1; S.add(lm); }
+
+  // the swell: [kx, kz, height, speed]; the water mesh and the lanterns read the same waves
+  const WAVES = [[.169, .454, .135, 1.25], [-.471, .628, .078, 1.65], [1.131, .54, .040, 2.1], [-.39, 1.92, .017, 2.7]].map(q => (calm && (q[2] = 0), q));
+  const G = n => n.toFixed(4), SWELL = `vec3 swell(vec2 p){float k=(14.-p.y)/70.;k=1./(1.+k*k);vec3 s=vec3(0.);float a;` + WAVES.map(q => `a=p.x*${G(q[0])}+p.y*${G(q[1])}+t*${G(q[3])};s+=${G(q[2])}*vec3(sin(a),cos(a)*${G(q[0])},cos(a)*${G(q[1])});`).join('') + `return s*k;}`;
+  const swell = (x, z, t) => { let k = (14 - z) / 70, h = 0, a = 0, b = 0; k = 1 / (1 + k * k); for (const q of WAVES) { const f = x * q[0] + z * q[1] + t * q[3], c = Math.cos(f) * q[2]; h += Math.sin(f) * q[2]; a += c * q[0]; b += c * q[1]; } return [h * k, a * k, b * k]; };
+  const water = new T.BufferGeometry();
+  { const X = 200, Z = 300, a = new Float32Array((X + 1) * (Z + 1) * 3), ix = []; let n = 0;
+    for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const d = 430 * Math.pow(j / Z, 2.1); a[n++] = (i / X * 2 - 1) * (16 + d * 1.6); a[n++] = 0; a[n++] = 20 - d; if (i < X && j < Z) { const k = j * (X + 1) + i; ix.push(k, k + 1, k + X + 1, k + 1, k + X + 2, k + X + 1); } }
+    water.setAttribute('position', new T.BufferAttribute(a, 3)); water.setIndex(ix); }
+
+  // sea: waves, moon path and lantern reflections
+  const sea = add(water, mat(`uniform float t;varying vec3 w;` + SWELL + `void main(){w=position;w.y=swell(w.xz).x;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, NOISE + SKY + SWELL + `uniform vec4 L[${COUNT}];uniform sampler2D wn;varying vec3 w;
+    vec2 rip(vec2 p){return ((texture2D(wn,p*.019+t*vec2(.006,.010)).xy+texture2D(wn,p*.043+t*vec2(-.011,.008)).xy+texture2D(wn,p*.121+t*vec2(.021,.026)).xy*.9+texture2D(wn,p*.37+t*vec2(-.05,.04)).xy*.55)/3.45*2.-1.);}
+    void main(){vec3 v=cameraPosition-w;float d=length(v);v/=d;vec2 p=w.xz;float a=n2(p*.11+t*vec2(.12,.2));vec3 sw=swell(p);
+      // rings spreading from every raft, and the darker water touching it
+      vec2 rg=vec2(0.);float touch=0.,lap=0.;
+      for(int i=0;i<${COUNT};i++){vec2 e=p-L[i].xz;float o=dot(e,e);if(o>14.||L[i].y>1.9||L[i].y<0.)continue;o=sqrt(o);float id=float(i);
+        rg+=e/max(o,.05)*cos(o*8.5-t*4.2+id*1.7)*exp(-max(o-.55,0.)*1.35)*(.13+.06*sin(t*1.25+id));touch=max(touch,smoothstep(1.0,.45,o));lap+=L[i].w*exp(-pow((o-.63-.03*sin(atan(e.y,e.x)*5.+t*2.+id))*22.,2.));}
+      vec2 g=rip(p)*.80/(1.+d*.007)+sw.yz*1.25+rg;vec3 n=normalize(vec3(-g.x,1.,-g.y));
+      vec3 r=reflect(-v,n);r.y=abs(r.y);float F=.03+.97*pow(1.-max(dot(n,v),0.),5.);
+      vec3 rs=sky(r)*.85;rs=mix(rs,mix(vec3(.020,.045,.065),vec3(.075,.125,.17),f),.62*smoothstep(.15,.07,r.y+.02*sin(p.x*.05))*step(r.z,0.));vec3 c=mix(vec3(.008,.05,.075)+vec3(0.,.03,.035)*a,rs,clamp(F,0.,.92));
+      float m=max(dot(r,normalize(mp-w)),0.);c+=(.05+f)*vec3(1.,.95,.84)*(pow(m,700.)*1.5+pow(m,60.)*.05);
+      c*=1.-.6*touch;float rr=max(dot(r.xz,r.xz),1e-4);
+      for(int i=0;i<${COUNT};i++){if(L[i].w<.01)continue;vec3 q=L[i].xyz-w;float l=length(q),s=dot(q.xz,r.xz)/rr;
+        if(s>0.){vec2 m2=q.xz-r.xz*s;float e=dot(m2,m2);if(e<.5){e=sqrt(e);float y=w.y+r.y*s-L[i].y+.8;
+          float k=smoothstep(.70,.34,e)*smoothstep(-.18,.06,y)*smoothstep(1.85,1.35,y);
+          c+=L[i].w*(.22+.78*F)*k*mix(vec3(.86,.31,.075),vec3(1.,.66,.30),exp(-max(y,0.)*1.1));}}
+        float b=max(dot(r,q)/l,0.);b*=b;b*=b;b*=b;b*=b;b*=b;float o=dot(q.xz,q.xz),pool=o<20.&&L[i].y<6.?.13*exp(-sqrt(o)*1.25-L[i].y*.5)*(.6+.8*a):0.;
+        c+=L[i].w*vec3(1.,.38,.10)*(b*.05/(1.+l*l*.03)+pool);}
+      c+=vec3(1.,.55,.22)*min(lap,1.)*.22*(.5+.5*n2(p*9.+t));
+      c=mix(c,sky(vec3(0.,.004,-1.)),smoothstep(70.,250.,d)*.85);c=mix(c,1.-exp(-c*1.2),smoothstep(.25,.7,max(c.r,c.b)));gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/200.,1.);}`));
+
+  // lanterns
+  const prof = [[.43, -.8], [.44, -.76], [.52, -.35], [.61, .1], [.65, .42], [.6, .66], [.4, .82], [.02, .87]].map(a => new T.Vector2(a[0], a[1]));
+  const body = new T.LatheGeometry(new T.SplineCurve(prof).getPoints(40), 72), quad = new T.PlaneGeometry(1, 1), float = new T.CylinderGeometry(.6, .55, .12, 40);
+  const rnd = (i, k) => (i * k + .37) % 1;
+  // hand-made paper: every one is dented, stretched and folded differently, and lit by a flame that moves inside it
+  const PAPER = `uniform float sd,t;varying vec3 q,n,nl,w;varying float fold;
+    void main(){vec3 p=position;float a=atan(p.x,p.z),y=(p.y+.8)/1.67,b=smoothstep(.02,.35,y);
+      float air=.012*sin(t*1.1+sd)*b;
+      float dr=b*(.030*sin(a*2.+sd)+.022*sin(a*3.+sd*2.3+p.y*2.4)+.016*sin(a*5.-sd+p.y*4.))+air;
+      float da=b*(.060*cos(a*2.+sd)+.066*cos(a*3.+sd*2.3+p.y*2.4)+.080*cos(a*5.-sd+p.y*4.));
+      float rib=abs(sin(a*2.));dr+=b*.035*(sqrt(rib)-.7);da+=b*.035*cos(a*2.)*sign(sin(a*2.))/sqrt(max(rib,.12));
+      p.xz*=1.+dr;p.y+=y*(.05*sin(a+sd)+.09*sin(sd*5.));
+      vec3 tg=vec3(cos(a),0.,-sin(a));nl=normalize(normal-tg*da);q=p;fold=rib;
+      n=normalize(mat3(modelMatrix)*nl);vec4 k=modelMatrix*vec4(p,1.);w=k.xyz;gl_Position=projectionMatrix*viewMatrix*k;}`;
+  const lamps = Array.from({ length: COUNT }, (_, i) => {
+    const u = { on: { value: 0 }, sd: { value: i * 1.7 }, hot: { value: 0 }, fl: { value: 1 }, fp: { value: new T.Vector3(0, -.52, 0) }, fw: { value: new T.Vector3() } }, g = new T.Group();
+    const m = new T.Mesh(body, mat(PAPER,
+      NOISE + `uniform float t,on,sd,hot,fl,f;uniform vec3 fp,fw,mp;varying vec3 q,n,nl,w;varying float fold;
+      float crease(vec2 e,float y){return fbm(vec2(e.x*5.+y*1.1+sd,e.y*5.-y*.9))*.65+fbm(vec2(e.x*13.-y*1.6,e.y*13.+y*1.3+sd))*.35;}
+      void main(){float y=(q.y+.8)/1.67;vec2 e=normalize(q.xz);vec3 v=normalize(cameraPosition-w),N=normalize(n),l=normalize(nl);
+        float back=gl_FrontFacing?0.:1.;
+        // folds gather at the crown and at the hoop
+        vec2 tg=vec2(e.y,-e.x);float gather=.35+.9*smoothstep(.55,1.,y)+.6*smoothstep(.25,0.,y);
+        float c0=crease(e,q.y),c1=crease(normalize(e+tg*.035),q.y),slope=(c1-c0)/.035*.42*gather;
+        l=normalize(l-vec3(tg.x,0.,tg.y)*slope);N=normalize(N-normalize(cross(N,vec3(0.,1.,.001)))*slope*.6);
+        // light reaching this point of the paper from the flame
+        vec3 d=q-fp;float dd=dot(d,d),inc=abs(dot(l,d/sqrt(dd)));
+        float E=(.35+.65*inc)/(dd*1.15+.36)*.72+.23;
+        // the flame itself, blurred through the paper, so it shifts as you move
+        vec3 fd=fw-w;float s=dot(fd,-v),cd=max(dot(fd,fd)-s*s,0.);float tall=1.-.35*smoothstep(0.,.5,w.y-fw.y);
+        E+=(.95*exp(-cd*19.*tall)+.42*exp(-cd*5.))*(1.-back*.4);
+        // uneven handmade paper
+        float fib=fbm(vec2(e.x*34.+q.y*9.,e.y*34.-q.y*31.)),blot=fbm(vec2(e.x*2.2+sd*3.,e.y*2.2+q.y*2.1));
+        float thick=(.74+.52*blot)*(.90+.20*fib);
+        thick*=1.-.30*exp(-pow(fold/.055,2.));                              // glued seams
+        thick*=1.-.10*exp(-pow((y-.64+.012*sin(sd*9.))/.010,2.));             // thin wire inside
+        float rim=abs(dot(N,v));thick*=.60+.40*smoothstep(0.,.65,rim);
+        E*=thick*fl*on*(1.+hot*.30);
+        // glowing paper: ember, orange, amber, cream
+        float e1=1.-exp(-E*1.12);vec3 warm=mix(vec3(.90,.36,.085),vec3(.86,.30,.10),.5+.5*sin(sd*2.7));
+        vec3 c=mix(vec3(.012,.006,.004),vec3(.46,.15,.040),smoothstep(0.,.24,e1));c=mix(c,warm,smoothstep(.18,.50,e1));
+        c=mix(c,vec3(1.,.60,.235),smoothstep(.44,.74,e1));c=mix(c,vec3(1.,.86,.62),smoothstep(.72,.97,e1));
+        // cool moonlight on the outside of the paper
+        vec3 M=normalize(mp-w);float ml=max(dot(N,M),0.)+.35*pow(1.-rim,2.)*max(M.y+.5,0.);
+        c+=(1.-back)*(.12+f)*vec3(.17,.23,.27)*ml*(.6+.6*c0)*(1.-.5*on)+vec3(.012,.020,.026)*(1.-on)*(1.+fib);
+        // bamboo hoop
+        float hp=fwidth(y)*.8,hoop=1.-smoothstep(.032-hp,.032+hp,y);if(hoop>0.){float gr=n2(vec2(atan(q.x,q.z)*18.,q.y*90.));c=mix(c,vec3(.085,.045,.024)*(.6+.7*gr)+on*fl*vec3(.42,.17,.05)*(.14+.86*back)*(.5+.5*gr),hoop);}
+        gl_FragColor=vec4(c+(h2(gl_FragCoord.xy)-.5)/160.,1.);}`, { side: T.DoubleSide, transparent: true, depthWrite: true }, u)); m.renderOrder = 6;
+    const h = new T.Mesh(quad, mat(`uniform float sz;varying vec2 v;void main(){vec4 p=modelViewMatrix*vec4(0.,-.28,0.,1.);p.xy+=position.xy*sz*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*p;v=uv;}`,
+      `uniform float on,hot,fl;varying vec2 v;void main(){float d=length(v-.5)*2.;float a=exp(-d*d*11.)*.20+pow(max(1.-d,0.),3.5)*.13;a*=smoothstep(1.,.75,d);gl_FragColor=vec4(vec3(1.,.40,.11)*a*on*fl*(1.+.5*hot),1.);}`, { transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending }, { ...u, sz: { value: 7 } }));
+    m.frustumCulled = h.frustumCulled = false; h.renderOrder = 5; g.add(m, h); S.add(g);
+    // a little wooden float; it stays on the water when the lantern flies
+    let raft = null;
+    if (i < YEARS) { raft = add(float, mat(`varying vec3 q,w;void main(){q=position;vec4 k=modelMatrix*vec4(position,1.);w=k.xyz;gl_Position=projectionMatrix*viewMatrix*k;}`,
+      NOISE + `uniform float on,fl,near;varying vec3 q,w;void main(){float g=n2(vec2(q.x*30.,q.z*3.))*.6+n2(vec2(atan(q.x,q.z)*14.,q.y*40.))*.4,fw=fwidth(q.y)+.002;float top=smoothstep(.058-fw,.058,q.y);
+        float pl=abs(fract(q.x*3.6+.5)-.5)/3.6,gap=1.-smoothstep(.006,.018,pl);vec3 c=vec3(.060,.040,.028)*(.45+g);float o=length(q.xz);
+        c+=on*fl*near*vec3(.62,.26,.075)*(.15+.6*g)*mix(.10+1.2*max(q.y,0.),smoothstep(.62,.42,o)*.9+.18,top);c*=1.-.7*gap*top;c*=.35+.65*smoothstep(-.01,.05,q.y);gl_FragColor=vec4(c,1.);}`, { transparent: true, depthWrite: true }, { ...u, near: { value: 1 } })); raft.renderOrder = 6; raft.rotation.order = 'XZY'; }
+    g.rotation.order = 'XZY';
+    const row = Math.floor(i / 5), j = i % 5, D = [19.5, 25.5, 34, 46][row] || 0;
+    return { g, u, raft, sz: .86 + rnd(i, .618) * .26, x: ((j - 2) / 2 * .185 + (row % 2 ? .022 : -.022) + (rnd(i, .7549) - .5) * .034) * D, z: 14 - D + (rnd(i, .5698) - .5) * D * .13, seed: i * 2.4, rx: ((i * .7549 + .3) % 1 - .5) * 2, ry: 17 + (i * .5698 % 1) * 36, rz: -48 - (i * .77 % 1) * 40, up: 0 };
+  });
+
+  // her name in lights
+  const spark = { p: { value: 0 }, px: { value: 1 } }; let name = null;
+  function letters() {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 260; const x = c.getContext('2d', { willReadFrequently: true });
+    x.font = '190px Rosarivo, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(NAME, 450, 130);
+    const d = x.getImageData(0, 0, 900, 260).data, pts = []; let lo = 900, hi = 0;
+    for (let j = 0; j < 260; j += 3) for (let i = 0; i < 900; i += 3) if (d[(j * 900 + i) * 4 + 3] > 120) { pts.push([i + Math.random() * 2, j + Math.random() * 2]); lo = Math.min(lo, i); hi = Math.max(hi, i); }
+    const n = pts.length, k = 27 / (hi - lo), a = new Float32Array(n * 3), b = new Float32Array(n * 3), s = new Float32Array(n);
+    pts.forEach(([i, j], q) => { a.set([(i - (lo + hi) / 2) * k, 6.7 - (j - 130) * k, -60 + Math.random() * .8], q * 3); b.set([(Math.random() - .5) * 46, .1, -20 - Math.random() * 60], q * 3); s[q] = Math.random(); });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('st', new T.BufferAttribute(b, 3)); g.setAttribute('s', new T.BufferAttribute(s, 1));
+    name = new T.Points(g, mat(`attribute vec3 st;attribute float s;uniform float p,t,px;varying float a;void main(){float k=clamp(p*1.7-s*.7,0.,1.);float e=1.-pow(1.-k,3.);vec3 q=mix(st,position,e);
+      float o=sin(e*3.14159);q+=vec3(sin(s*40.+t*.8)*5.*o,o*4.*s,cos(s*31.+t)*4.*o)+.035*vec3(sin(t*1.7+s*60.),cos(t*1.3+s*50.),0.);a=smoothstep(0.,.08,k)*(.6+.4*sin(t*2.4+s*70.));
+      vec4 m=modelViewMatrix*vec4(q,1.);gl_Position=projectionMatrix*m;gl_PointSize=px*(190.+120.*s)/-m.z;}`,
+      `varying float a;void main(){float d=length(gl_PointCoord-.5)*2.;float g=pow(max(1.-d,0.),2.)*.8+smoothstep(.38,.1,d);gl_FragColor=vec4(vec3(1.,.60,.22)*g*a*1.15,1.);}`, { transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending }, spark));
+    name.frustumCulled = false; name.renderOrder = 8; name.visible = false; S.add(name);
+  }
+  Promise.race([document.fonts.load('190px Rosarivo', NAME), new Promise(r => setTimeout(r, 4000))]).then(letters, letters);
+
+  // shooting star
+  const shot = add(new T.PlaneGeometry(26, .22), mat(`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, `uniform float a;varying vec2 v;void main(){gl_FragColor=vec4(vec3(1.,.97,.9)*pow(v.x,3.)*a*(1.-abs(v.y-.5)*2.),1.);}`, { transparent: true, depthWrite: false, blending: T.AdditiveBlending }, { a: { value: 0 } }));
+  shot.rotation.z = -.42;
+
+  // camera: [x, y, z, pitch in degrees] for each stage
+  const CAM = [[0, 2.2, 12, 2], [0, 2.6, 5, 2], [0, 4, -68, 18.5], [0, 7, 14, -13], [0, 2.4, 12, 3], [0, 2.2, 12, 1]];
+  let near = 0, amb = 0, pitch = 2, dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.6 : 2, devicePixelRatio || 1), slow = 0, W, H, wide = 1, mx = 0, my = 0;
+  function size() { W = innerWidth; H = innerHeight; R.setPixelRatio(dpr); R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); wide = Math.min(2.7, Math.max(1, W / H / .46)); U.star.value = dpr; spark.px.value = dpr * H / 812; }
+  addEventListener('resize', size); size();
+  addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; mx = e.clientX / W - .5; my = e.clientY / H - .5; });
+  const v = new T.Vector3();
+
+  return {
+    near: () => near,
+    reset() { near = 0; spark.p.value = 0; if (name) name.visible = false; for (const l of lamps) { l.up = 0; l.u.on.value = 0; l.u.hot.value = 0; } },
+    pick(x, y) { let best = -1, bd = 62; lamps.forEach((l, i) => { if (i >= YEARS) return; v.copy(l.g.position).project(cam); const d = Math.hypot((v.x + 1) / 2 * W - x, (1 - v.y) / 2 * H - y); if (d < bd) { bd = d; best = i; } }); return best; },
+    frame(t, dt) {
+      const k = 1 - Math.exp(-dt * (calm ? 9 : 1.25)), c = CAM[stage + 1];
+      cam.position.x += (c[0] + mx * .8 - cam.position.x) * k; cam.position.y += (c[1] + (calm ? 0 : Math.sin(t * .5) * .07) - cam.position.y) * k; cam.position.z += (c[2] - fill * (stage < 0 ? 4 : 0) - cam.position.z) * k;
+      pitch += (c[3] - pitch) * k; cam.rotation.set((pitch - my * 1.4) * Math.PI / 180, -mx * .035, calm ? 0 : Math.sin(t * .33) * .004);
+      near += ((stage >= 2 ? 1 : 0) - near) * (1 - Math.exp(-dt * 1.1));
+      amb += (fill * (stage === 4 ? .4 : .6) - amb) * (1 - Math.exp(-dt * (stage < 0 ? 6 : .8))); U.t.value = t; U.f.value = amb;
+      const e = (38 + 138 * fill) * Math.PI / 180; sun.value.set(Math.sin(e), .1, -Math.cos(e)).normalize().lerp(v.copy(cam.position).sub(MOON).normalize(), fill * fill * fill * .8).normalize();
+      moon.rotation.y = (calm ? 0 : Math.sin(t * .05) * .06) + (fill - 1) * .22;
+
+      lamps.forEach((l, i) => {
+        const mine = i === YEARS, on = mine ? (stage >= 3 ? 1 : 0) : (fill * YEARS >= i + .98 ? 1 : 0);
+        l.u.on.value += (on - l.u.on.value) * (1 - Math.exp(-dt * 3)); l.u.hot.value += ((opened.has(i) ? 1 : 0) - l.u.hot.value) * (1 - Math.exp(-dt * 4));
+        const q0 = l.seed; let tx = calm ? 0 : Math.sin(t * .8 + q0) * .05, tz = calm ? 0 : Math.sin(t * .67 + q0 * 2) * .05, x, y, z, s;
+        // a flame: mostly steady, trembling, now and then caught by the wind
+        const gust = Math.pow(Math.max(0, Math.sin(t * .37 + q0 * 1.9)), 12), fl = calm ? 1 : 1 + Math.sin(t * 9.1 + q0) * Math.sin(t * 5.3 + q0 * 2) * .05 + Math.sin(t * 2.1 + q0 * 3) * .05 - gust * (.16 + .12 * Math.sin(t * 17 + q0));
+        l.u.fl.value = fl;
+        const yaw = q0 + (calm ? 0 : t * .05 * (i % 2 ? 1 : -1) + Math.sin(t * .23 + q0) * .35);
+        if (mine) { x = 0; y = 2.45 + (calm ? 0 : Math.sin(t * .8) * .08); z = 2.6; s = 1.35; tx *= .6; tz *= .6; }
+        else {
+          s = l.sz * (1 + l.u.hot.value * .06);
+          // a shared current, plus each one's own wandering
+          x = l.x * wide + (calm ? 0 : Math.sin(t * .11 + l.z * .05) * .75 + Math.sin(t * .21 + q0) * .28); z = l.z - 45 * (1 - near) + (calm ? 0 : Math.cos(t * .09 + l.x * .06) * .7 + Math.cos(t * .17 + q0 * 2) * .3);
+          const o = swell(x, z, t); x -= o[1] * .9; z -= o[2] * .9;
+          tx = o[2] * 1.35 + tx * .55; tz = -o[1] * 1.35 + tz * .55;
+          l.raft.position.set(x, o[0] + .025, z); l.raft.rotation.set(tx, yaw, tz); l.raft.scale.setScalar(l.sz);
+          const up = .8 * s + .055; x -= tz * up; z += tx * up; y = o[0] + .025 + up;
+        }
+        if (stage === 4) {
+          const a = Math.max(0, t - releaseAt - (mine ? 0 : 1.4 + i * .22)) / (mine ? 13 : 16), q = calm ? 1 : 1 - Math.pow(1 - Math.min(1, a), 2.2);
+          const X = mine ? -7 * Math.min(1, wide) : l.rx * 13 * wide, Y = mine ? 31 : l.ry, Z = mine ? -62 : l.rz;
+          x += (X - x) * q + Math.sin(t * .4 + l.seed) * q * .8; y += (Y - y) * q; z += (Z - z) * q * q; s *= 1 + q * .5; tx *= 1 + q; tz *= 1 + q;
+          if (l.raft) { l.raft.material.uniforms.near.value = Math.max(0, 1 - q * 12); l.raft.position.y -= Math.min(.6, q * 1.1); }
+        } else if (l.raft) l.raft.material.uniforms.near.value = 1;
+        l.g.position.set(x, y, z); l.g.scale.setScalar(s); l.g.rotation.set(tx, yaw, tz); l.g.visible = !mine || l.u.on.value > .02;
+        l.u.fp.value.set(calm ? 0 : Math.sin(t * 3.1 + q0) * .035 - tz * .8, -.52 + (fl - 1) * .5, calm ? 0 : Math.cos(t * 2.6 + q0) * .035 + tx * .8);
+        l.g.updateMatrixWorld(); l.u.fw.value.copy(l.u.fp.value).applyMatrix4(l.g.matrixWorld);
+        lampPos[i].set(x, y, z, l.u.on.value * fl * (1 + l.u.hot.value * .25));
+      });
+      if (name && stage === 4) { const a = t - releaseAt - 3; name.visible = a > 0; spark.p.value = calm ? 1 : Math.max(0, Math.min(1, a / 7)); }
+      const sh = (t % 11) / 1.1; shot.material.uniforms.a.value = !calm && sh < 1 ? Math.sin(sh * Math.PI) * .9 : 0;
+      const side = Math.floor(t / 11) % 2 ? 1 : .2; shot.position.set(-45 * side - 20 + sh * 50, 78 - sh * 22, -150);
+      R.render(S, cam);
+      // keep it smooth on slower phones
+      if (dt < .16) slow = slow * .96 + dt * .04; if (slow > .029 && dpr > .9 && t > 4) { dpr = Math.max(.9, dpr * .8); slow = .016; size(); }
+    }
+  };
+}
+const ready = () => { busy = false; if (stage < 0) go.textContent = 'Press and hold'; };
+busy = true;
+const flat = e => { if (e) console.warn(e); view.hidden = true; document.body.classList.add('flat'); ready(); };
+if (!window.THREE) flat(); else Promise.all(['moon', 'ldem', 'water'].map(photo)).then(i => { scene3 = build(...i); view.classList.add('on'); ready(); }).catch(flat);
+
+// ---------- Story ----------
+function write(h, p) { const a = document.createElement('h1'), d = document.createElement('p'); a.textContent = h; d.textContent = p; say.replaceChildren(a, d); }
+function put(q, wait) {
+  busy = true; say.classList.add('off'); row.classList.add('off');
+  setTimeout(() => { write(q.h, q.p); go.textContent = q.b; more.hidden = stage !== 2; more.textContent = 'Open one'; say.classList.remove('off'); }, wait);
+  setTimeout(() => { row.classList.remove('off'); busy = false; }, wait + 700);
+}
+function next() {
+  if (stage === STEPS.length - 1) {
+    stage = -1; fill = 0; shown = 0; opened = new Set(); scene3 && scene3.reset(); say.innerHTML = intro; go.textContent = 'Press and hold'; more.hidden = true; busy = true; mixMusic(); setTimeout(() => busy = false, 500); return;
+  }
+  stage++; mixMusic(); put(STEPS[stage], [450, 1500, 1300, 900, 2600][stage]);
+  if (stage === 4) { releaseAt = now; [0, 2, 4, 6, 9].forEach((n, i) => setTimeout(chime, i * 260, n, .06)); }
+}
+function open(i) {
+  if (i < 0 || busy) return; opened.add(i); chime(i);
+  const n = opened.size; write(WISHES[i], n < YEARS ? `Year ${i + 1}. ${n} of ${YEARS} opened` : 'That was all twenty.');
+  more.textContent = 'Open another'; more.hidden = n === YEARS;
+}
+function down(e) {
+  if (e.target === snd) return; audio();
+  if (stage === -1 && !busy) { if (e.cancelable) e.preventDefault(); holding = true; }
+  else if (stage === 2 && scene3 && !e.target.closest('button')) open(scene3.pick(e.clientX, e.clientY));
+}
+function up() { holding = false; if (ac && ac.state === 'suspended') ac.resume(); }
+addEventListener('pointerdown', down);
+for (const n of ['pointerup', 'pointercancel', 'blur', 'keyup']) addEventListener(n, up);
+addEventListener('contextmenu', e => e.preventDefault());
+go.addEventListener('keydown', e => { if (stage === -1 && !busy && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); audio(); holding = true; } });
+go.addEventListener('click', () => { if (stage >= 0 && !busy) next(); });
+more.addEventListener('click', () => { for (let i = 0; i < YEARS; i++) if (!opened.has(i)) return open(i); });
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+
+let last = 0;
+function frame(ms) {
+  const dt = Math.min(.25, Math.max(0, (ms - last) / 1000)); last = ms; now = ms / 1000;
+  if (stage === -1 && holding && !busy) {
+    fill = Math.min(1, fill + dt / HOLD_SECONDS); const n = Math.floor(fill * YEARS + .0001);
+    if (n !== shown) { shown = n; chime(n); say.innerHTML = `<div id="age">${n}</div>`; go.textContent = n < YEARS ? 'Keep holding' : 'It’s full'; }
+    if (fill >= 1) { holding = false; busy = true; setTimeout(next, 1100); }
+  }
+  if (scene3) scene3.frame(now, dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
