@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600&family=Rosarivo&display=swap">
 <style>
 /* CREDITS: moon photo and relief, NASA's Scientific Visualization Studio. Water ripples, three.js examples (MIT).
-   Piano notes, Salamander Grand Piano by Alexander Holm (CC BY 3.0). Music written for this page. */
+   Music: 'Childhood' by Scott Buckley, released under CC BY 4.0, www.scottbuckley.com.au (silence at both ends trimmed).
+   piano.mp3 and strings.mp3, if present, are an earlier unused version: Salamander Grand Piano by Alexander Holm (CC BY 3.0). */
 /* IDEA: her name holds the moon, so she fills it herself. PICTURE: one 3D night sea, one camera journey.
    COLOUR: teal night, pearl moon, rose lantern light. TYPE: Rosarivo + Hanken Grotesk.
    PHONE: picture above, words and thumb-reach controls below. */
@@ -34,6 +35,8 @@ button:focus-visible{outline:3px solid var(--pearl);outline-offset:4px}
 #more:hover,#snd:hover{background:#17506a}
 #snd{position:fixed;top:14px;right:14px;min-height:44px;padding:0 16px;font-size:15px;z-index:2}
 .off button{pointer-events:none}
+#credit{margin-top:14px;font-size:13px;color:#b9cbd3}
+#credit a{color:inherit;pointer-events:auto;text-underline-offset:3px}
 [hidden]{display:none!important}
 .flat::before{content:"";position:fixed;left:50%;top:12%;width:min(52vw,30vh);aspect-ratio:1;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle at 40% 40%,#fffaf0,#d5d3cf);box-shadow:0 0 90px #b9d8e0}
 @media(max-height:620px){h1{font-size:25px}#age{font-size:80px}body{font-size:15px}#say{min-height:7rem;margin-bottom:14px}main{padding-bottom:16px}}
@@ -52,6 +55,7 @@ button:focus-visible{outline:3px solid var(--pearl);outline-offset:4px}
     <button id="more" type="button" hidden>Open another</button>
     <button id="go" type="button">One moment</button>
   </div>
+  <p id="credit" hidden>Music: <a href="https://www.scottbuckley.com.au/library/childhood/" target="_blank" rel="noopener">“Childhood” by Scott Buckley</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
@@ -89,13 +93,13 @@ const WISHES = [
 const NAME = 'Tursunai', YEARS = 20, HOLD_SECONDS = 8;
 
 const $ = id => document.getElementById(id);
-const say = $('say'), go = $('go'), more = $('more'), row = $('row'), snd = $('snd'), view = $('view');
+const say = $('say'), go = $('go'), more = $('more'), row = $('row'), snd = $('snd'), credit = $('credit'), view = $('view');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const intro = say.innerHTML;
 let stage = -1, fill = 0, holding = false, shown = 0, busy = false, now = 0, opened = new Set(), releaseAt = 0, scene3 = null;
 
 // ---------- Sound: soft sea, a low chord and a chime ----------
-const LOOP = 121.9047619, parts = [], tracks = ['piano', 'strings'].map(n => fetch(`${n}.mp3`).then(q => q.ok ? q.arrayBuffer() : null).catch(() => null));
+const parts = [], tracks = ['childhood'].map(n => fetch(`${n}.mp3`).then(q => q.ok ? q.arrayBuffer() : null).catch(() => null));
 let ac = null, master, muted = false;
 function audio() {
   if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
@@ -110,20 +114,17 @@ function audio() {
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .05; lfo.connect(lg).connect(sg.gain); lfo.start();
   Promise.all(tracks.map(q => q.then(b => b && new Promise((ok, no) => ac.decodeAudioData(b, ok, no))))).then(bs => {
     const t = ac.currentTime + .15;
-    bs.forEach((b, i) => { if (!b) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + LOOP; g.gain.value = 0; s.connect(g).connect(master); s.start(t, .5); parts[i] = g; });
+    bs.forEach((b, i) => { if (!b) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(master); s.start(t); parts[i] = g; });
     mixMusic();
   }).catch(e => console.warn(e));
   snd.hidden = false;
 }
-// the strings grow with the story, the piano is always there
-function mixMusic() {
-  if (parts[0]) parts[0].gain.setTargetAtTime(1, ac.currentTime, .5);
-  if (parts[1]) parts[1].gain.setTargetAtTime([.3, .75, .95, .8, .6, 1.15][stage + 1], ac.currentTime, 1.8);
-}
+// quiet while she reads, fuller when the lanterns fly
+function mixMusic() { if (parts[0]) parts[0].gain.setTargetAtTime([.66, .76, .80, .78, .70, .88][stage + 1], ac.currentTime, 1.4); }
 const SCALE = [0, 2, 4, 7, 9];
 function chime(n, v = .07) {
   if (!ac || muted) return;
-  const f = 293.66 * Math.pow(2, (SCALE[n % 5] + 12 * Math.floor(n / 5 % 3)) / 12), t = ac.currentTime;
+  const f = 329.63 * Math.pow(2, (SCALE[n % 5] + 12 * Math.floor(n / 5 % 3)) / 12), t = ac.currentTime;
   [[1, v], [2, v * .35], [3.01, v * .12]].forEach(([k, a]) => {
     const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * k;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + 2.4 / k);
@@ -424,12 +425,12 @@ if (!window.THREE) flat(); else Promise.all(['moon', 'ldem', 'water'].map(photo)
 function write(h, p) { const a = document.createElement('h1'), d = document.createElement('p'); a.textContent = h; d.textContent = p; say.replaceChildren(a, d); }
 function put(q, wait) {
   busy = true; say.classList.add('off'); row.classList.add('off');
-  setTimeout(() => { write(q.h, q.p); go.textContent = q.b; more.hidden = stage !== 2; more.textContent = 'Open one'; say.classList.remove('off'); }, wait);
+  setTimeout(() => { write(q.h, q.p); go.textContent = q.b; more.hidden = stage !== 2; credit.hidden = stage !== 4; more.textContent = 'Open one'; say.classList.remove('off'); }, wait);
   setTimeout(() => { row.classList.remove('off'); busy = false; }, wait + 700);
 }
 function next() {
   if (stage === STEPS.length - 1) {
-    stage = -1; fill = 0; shown = 0; opened = new Set(); scene3 && scene3.reset(); say.innerHTML = intro; go.textContent = 'Press and hold'; more.hidden = true; busy = true; mixMusic(); setTimeout(() => busy = false, 500); return;
+    stage = -1; fill = 0; shown = 0; opened = new Set(); scene3 && scene3.reset(); say.innerHTML = intro; go.textContent = 'Press and hold'; more.hidden = true; credit.hidden = true; busy = true; mixMusic(); setTimeout(() => busy = false, 500); return;
   }
   stage++; mixMusic(); put(STEPS[stage], [450, 1500, 1300, 900, 2600][stage]);
   if (stage === 4) { releaseAt = now; [0, 2, 4, 6, 9].forEach((n, i) => setTimeout(chime, i * 260, n, .06)); }
